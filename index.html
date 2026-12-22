@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>Tabuleiro de Xadrez</title>
+  <script type="module" src="https://unpkg.com/chessboard-element?module"></script>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #0b1120; color: #e5e7eb; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; }
+    main { width: min(100%, 620px); display: grid; gap: 18px; }
+    header { text-align: center; }
+    h1 { margin: 0 0 6px; font-size: clamp(1.5rem, 4vw, 2rem); }
+    p { margin: 0; color: #9ca3af; }
+    .board-wrap { width: min(100%, 560px); margin: auto; }
+    chess-board { display: block; width: 100%; --light-color: #eeeed2; --dark-color: #769656; --highlight-color: #f6f669; }
+    .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    button { border: 1px solid #374151; border-radius: 10px; padding: 10px 16px; background: #1f2937; color: #f9fafb; font: inherit; cursor: pointer; }
+    button:hover { background: #374151; }
+    .hint { text-align: center; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Tabuleiro de Xadrez</h1>
+      <p>Tabuleiro básico com peças e movimentação por arraste.</p>
+    </header>
+    <section class="board-wrap" aria-label="Tabuleiro de xadrez">
+      <chess-board id="board" draggable-pieces></chess-board>
+    </section>
+    <nav class="controls" aria-label="Controles do tabuleiro">
+      <button id="start" type="button">Posição inicial</button>
+      <button id="flip" type="button">Inverter</button>
+      <button id="clear" type="button">Limpar</button>
+    </nav>
+    <p class="hint">Arraste as peças para movê-las. Este componente é apenas visual: não verifica lances legais.</p>
+  </main>
+  <script type="module">
+    const board = document.querySelector('#board');
+    document.querySelector('#start').addEventListener('click', () => board.start());
+    document.querySelector('#flip').addEventListener('click', () => board.flip());
+    document.querySelector('#clear').addEventListener('click', () => board.clear());
+  </script>
+</body>
+</html>
