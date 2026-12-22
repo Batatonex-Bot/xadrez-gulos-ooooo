@@ -38,7 +38,7 @@ input{accent-color:#86b86b;width:17px;height:17px}
 <nav class="controls">
 <button id="new" type="button">Nova partida</button><button id="undo" type="button">Desfazer</button><button id="flip" type="button">Inverter</button>
 </nav>
-<p class="hint">Você joga de brancas. Apenas o rei pode capturar peças da própria cor. O rei nunca pode ficar em xeque.</p>
+<p class="hint">Você joga de brancas. O rei aprende o movimento de cada peça aliada que captura: bispo, torre, cavalo, dama ou peão. As habilidades acumulam durante a partida. O rei nunca pode ficar em xeque.</p>
 </section></main>
 <script type="module">
 import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
@@ -49,23 +49,55 @@ const blackKing='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04
 const glyphs={wP:'♙',wN:'♘',wB:'♗',wR:'♖',wQ:'♕',bP:'♟',bN:'♞',bB:'♝',bR:'♜',bQ:'♛'};
 board.pieceTheme=(piece)=>{if(piece==='wK')return whiteKing;if(piece==='bK')return blackKing;const g=glyphs[piece]||'♟',f=piece[0]==='w'?'#fffaf0':'#171923',s=piece[0]==='w'?'#222':'#d1d5db';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="78" text-anchor="middle" font-size="86" font-family="serif" fill="'+f+'" stroke="'+s+'" stroke-width="2">'+g+'</text></svg>')};
 let engine=null,engineReady=false,thinking=false,pendingPremove=null,moveHistory=[];
+const kingPowers={w:new Set(),b:new Set()};
+const powerSnapshots=[];
+function savePowers(){powerSnapshots.push({w:[...kingPowers.w],b:[...kingPowers.b]});}
+function restorePowers(){const p=powerSnapshots.pop();if(p){kingPowers.w=new Set(p.w);kingPowers.b=new Set(p.b);}}
 function render(){board.setPosition(game.fen(),true);if(game.isGameOver()){status.textContent=game.isCheckmate()?'Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!'):game.isDraw()?'Empate.':'Partida encerrada.'}else if(thinking)status.textContent='Stockfish está pensando...';else status.textContent=game.turn()==='w'?'Sua vez (brancas).':'Turno do Stockfish.'}
-function initEngine(){try{const engineScript='https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single.js';const bootstrap=\"self.Module={locateFile:(path)=>'https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/'+path};importScripts('\"+engineScript+\"');\";const workerUrl=URL.createObjectURL(new Blob([bootstrap],{type:'text/javascript'}));engine=new Worker(workerUrl);engine.onmessage=e=>{const line=String(e.data);if(line==='uciok'){engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('isready');return}if(line==='readyok'){engineReady=true;status.textContent='Stockfish pronto. Sua vez!';return}if(line.startsWith('bestmove ')){const uci=line.split(/\s+/)[1];thinking=false;if(uci&&uci!=='(none)'){const move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});if(move){board.setPosition(game.fen(),true);if(pendingPremove){const p=pendingPremove;pendingPremove=null;try{const pm=playMove(p.from,p.to);if(pm){board.setPosition(game.fen(),true);moveHistory.push('premove');} }catch{} }}}render();if(game.turn()==='b'&&!game.isGameOver())askEngine();} };engine.onerror=()=>{engineReady=false;status.textContent='Não foi possível carregar o Stockfish. Confira sua conexão e recarregue.'};engine.postMessage('uci')}catch(e){status.textContent='Erro ao iniciar Stockfish.'}}
+function initEngine(){try{const engineScript='https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single.js';const bootstrap=\"self.Module={locateFile:(path)=>'https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/'+path};importScripts('\"+engineScript+\"');\";const workerUrl=URL.createObjectURL(new Blob([bootstrap],{type:'text/javascript'}));engine=new Worker(workerUrl);engine.onmessage=e=>{const line=String(e.data);if(line==='uciok'){engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('isready');return}if(line==='readyok'){engineReady=true;status.textContent='Stockfish pronto. Sua vez!';return}if(line.startsWith('bestmove ')){const uci=line.split(/\s+/)[1];thinking=false;if(uci&&uci!=='(none)'){const move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});if(move){savePowers();board.setPosition(game.fen(),true);if(pendingPremove){const p=pendingPremove;pendingPremove=null;try{savePowers();const pm=playMove(p.from,p.to);if(pm){board.setPosition(game.fen(),true);moveHistory.push('premove');}else powerSnapshots.pop(); }catch{} }}}render();if(game.turn()==='b'&&!game.isGameOver())askEngine();} };engine.onerror=()=>{engineReady=false;status.textContent='Não foi possível carregar o Stockfish. Confira sua conexão e recarregue.'};engine.postMessage('uci')}catch(e){status.textContent='Erro ao iniciar Stockfish.'}}
 function askEngine(){if(!engineReady||thinking||game.isGameOver()||game.turn()!=='b')return;thinking=true;status.textContent='Stockfish está pensando...';engine.postMessage('position fen '+game.fen());engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('go depth '+document.querySelector('#depth').value)}
+function squareToIndex(sq){return {file:sq.charCodeAt(0)-97,rank:8-Number(sq[1])};}
+function fenBoard(fen){return fen.split(' ')[0].split('/').map(row=>{const out=[];for(const c of row){if(/\\d/.test(c))for(let i=0;i<Number(c);i++)out.push(null);else out.push(c);}return out;});}
+function encodeBoard(rows){return rows.map(row=>{let out='',empty=0;for(const p of row){if(!p)empty++;else{if(empty){out+=empty;empty=0;}out+=p;}}if(empty)out+=empty;return out;}).join('/');}
+function clearPath(rows,from,to,df,dr){let f=from.file+df,r=from.rank+dr;while(f!==to.file||r!==to.rank){if(rows[r][f])return false;f+=df;r+=dr;}return true;}
+function acquiredMoveAllowed(type,from,to,rows,color){
+ const dx=to.file-from.file,dy=to.rank-from.rank,ax=Math.abs(dx),ay=Math.abs(dy);
+ if(type==='n')return (ax===1&&ay===2)||(ax===2&&ay===1);
+ if(type==='b')return ax===ay&&ax>0&&clearPath(rows,from,to,Math.sign(dx),Math.sign(dy));
+ if(type==='r')return ((dx===0&&ay>0)||(dy===0&&ax>0))&&clearPath(rows,from,to,Math.sign(dx),Math.sign(dy));
+ if(type==='q')return (ax===ay&&ax>0||dx===0&&ay>0||dy===0&&ax>0)&&clearPath(rows,from,to,Math.sign(dx),Math.sign(dy));
+ if(type==='p')return dx===0&&dy===(color==='w'?-1:1)&&!rows[to.rank][to.file];
+ return false;
+}
+function specialKingMove(from,to,moving,target,before){
+ const color=moving.color,rows=fenBoard(before),src=squareToIndex(from),dst=squareToIndex(to);
+ rows[src.rank][src.file]=null;rows[dst.rank][dst.file]=color==='w'?'K':'k';
+ const parts=before.split(' ');parts[0]=encodeBoard(rows);parts[1]=color==='w'?'b':'w';parts[2]='-';parts[3]='-';parts[4]='0';if(color==='b')parts[5]=String(Number(parts[5])+1);
+ const after=parts.join(' ');
+ try{
+  const checkParts=after.split(' ');checkParts[1]=color;
+  if(new Chess(checkParts.join(' ')).isCheck())return null;
+  game.load(after);
+  return {color,from,to,piece:'k',captured:target?.type||null};
+ }catch{return null;}
+}
 function playMove(from,to){
  const moving=game.get(from),target=game.get(to),before=game.fen();
  if(!moving)return null;
- if(target&&target.color===moving.color){
-  if(moving.type!=='k'||target.type==='k')return null;
-  game.remove(to);
-  let fen=game.fen(),parts=fen.split(' '),rights=parts[2];
-  if(moving.color==='w'&&to==='a1')rights=rights.replace('Q','');
-  if(moving.color==='w'&&to==='h1')rights=rights.replace('K','');
-  if(moving.color==='b'&&to==='a8')rights=rights.replace('q','');
-  if(moving.color==='b'&&to==='h8')rights=rights.replace('k','');
-  parts[2]=rights||'-';
-  game.load(parts.join(' '));
-  try{return game.move({from,to,promotion:'q'});}catch{game.load(before);return null;}
+ if(target&&target.color===moving.color&&(moving.type!=='k'||target.type==='k'))return null;
+ if(moving.type==='k'){
+  const src=squareToIndex(from),dst=squareToIndex(to),dx=dst.file-src.file,dy=dst.rank-src.rank;
+  const adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1;
+  const rows=fenBoard(before);
+  const hasPower=[...kingPowers[moving.color]].some(type=>acquiredMoveAllowed(type,src,dst,rows,moving.color));
+  if(!adjacent&&!hasPower)return null;
+  if(target&&target.color===moving.color){
+   const move=specialKingMove(from,to,moving,target,before);
+   if(!move)return null;
+   kingPowers[moving.color].add(target.type);
+   return move;
+  }
+  if(!adjacent)return specialKingMove(from,to,moving,target,before);
  }
  try{return game.move({from,to,promotion:'q'});}catch{return null;}
 }
@@ -76,10 +108,10 @@ if(game.turn()==='b'){
  else setAction('snapback');
  return;
 }
-try{const move=playMove(source,target);if(!move){setAction('snapback');return}moveHistory.push(move);board.setPosition(game.fen(),true);render();askEngine()}catch{setAction('snapback')}
+try{savePowers();const move=playMove(source,target);if(!move){powerSnapshots.pop();setAction('snapback');return}moveHistory.push(move);board.setPosition(game.fen(),true);render();askEngine()}catch{setAction('snapback')}
 });
-document.querySelector('#new').addEventListener('click',()=>{game.reset();pendingPremove=null;thinking=false;if(engine)engine.postMessage('stop');render()});
-document.querySelector('#undo').addEventListener('click',()=>{if(engine)engine.postMessage('stop');thinking=false;pendingPremove=null;if(game.history().length){game.undo();if(game.turn()==='b'&&game.history().length)game.undo()}render()});
+document.querySelector('#new').addEventListener('click',()=>{game.reset();kingPowers.w.clear();kingPowers.b.clear();powerSnapshots.length=0;pendingPremove=null;thinking=false;if(engine)engine.postMessage('stop');render()});
+document.querySelector('#undo').addEventListener('click',()=>{if(engine)engine.postMessage('stop');thinking=false;pendingPremove=null;if(game.history().length){game.undo();restorePowers();if(game.turn()==='b'&&game.history().length){game.undo();restorePowers();}}render()});
 document.querySelector('#flip').addEventListener('click',()=>board.flip());
 document.querySelector('#skill').addEventListener('input',e=>{document.querySelector('#skillValue').textContent=e.target.value+' / 20';if(engineReady&&!thinking)engine.postMessage('setoption name Skill Level value '+e.target.value)});
 initEngine();
