@@ -1,24 +1,27 @@
-# Tabuleiro de Xadrez
+# Xadrez vs Stockfish
 
-Demonstração inicial usando [chessboard-element](https://www.npmjs.com/package/chessboard-element), um Web Component que renderiza um tabuleiro de xadrez.
+Tabuleiro web responsivo com peças arrastáveis, premoves e adversário Stockfish no navegador.
 
 ## Executar
+Abra o site publicado ou sirva os arquivos por um servidor estático local. O projeto usa bibliotecas carregadas por CDN, então precisa de conexão com a internet.
 
-Abra `index.html` em um servidor estático local ou publique o repositório em uma hospedagem estática. O componente é carregado pelo CDN do unpkg.
+## Recursos
+- Tabuleiro visual com peças arrastáveis.
+- Validação de lances, turnos, xeque, xeque-mate, empate e regras especiais com `chess.js`.
+- Stockfish 19 Lite Single-threaded como adversário, executado no navegador via Web Worker e WebAssembly.
+- Premove: durante o turno do Stockfish, arraste uma peça branca para preparar o próximo lance. O premove só é executado se continuar legal depois da resposta do motor.
+- Níveis de força configuráveis por profundidade de busca.
+- Nova partida, desfazer e inverter o tabuleiro.
+- Animação discreta das peças e suporte a preferência por movimento reduzido.
 
-## Recursos incluídos
+## Observações
+- Você joga de brancas e o Stockfish joga de pretas.
+- O premove é uma jogada antecipada simples, sem previsão de respostas alternativas.
+- O motor roda localmente no navegador; o desempenho depende do dispositivo.
+- As dependências são carregadas por CDN, portanto a primeira inicialização depende da rede.
+- O Stockfish é distribuído sob GPL-3.0; consulte os termos da distribuição do projeto original.
 
-- Posição inicial com as 32 peças.
-- Movimentação visual por arraste (`draggable-pieces`).
-- Botão para voltar à posição inicial.
-- Botão para inverter a orientação.
-- Botão para limpar o tabuleiro.
-- Layout responsivo e tema escuro ao redor do tabuleiro.
-
-## Limitação importante
-
-O `chessboard-element` cuida da apresentação e interação visual do tabuleiro. Ele **não** valida movimentos legais, turnos, xeque, xeque-mate ou regras especiais. Para isso, integre uma biblioteca de regras como `chess.js` ou um motor de xadrez.
-
-## Licença
-
-O `chessboard-element` é distribuído sob licença MIT. Consulte a licença e os detalhes no [repositório original](https://github.com/justinfagnani/chessboard-element).
+## Bibliotecas
+- [chessboard-element](https://github.com/justinfagnani/chessboard-element) (MIT)
+- [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause)
+- [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0)
