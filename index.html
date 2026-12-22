@@ -57,7 +57,42 @@ const kingPowers={w:new Set(),b:new Set()};
 const powerSnapshots=[];
 function savePowers(){powerSnapshots.push({fen:game.fen(),w:[...kingPowers.w],b:[...kingPowers.b]});}
 function restorePowers(){const p=powerSnapshots.pop();if(p){game.load(p.fen);kingPowers.w=new Set(p.w);kingPowers.b=new Set(p.b);}}
-function render(){board.setPosition(game.fen(),true);if(game.isGameOver()){status.textContent=game.isCheckmate()?'Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!'):game.isDraw()?'Empate.':'Partida encerrada.'}else if(thinking)status.textContent='Stockfish está pensando...';else status.textContent=game.turn()==='w'?'Sua vez (brancas).':'Turno do Stockfish.'}
+
+function kingAttacksSquare(color,target,fen){
+ const rows=fenBoard(fen),king=color==='w'?'K':'k',enemy=color==='w'?'b':'w';
+ let src=null;
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++)if(rows[r][f]===king)src={file:f,rank:r};
+ if(!src)return false;
+ const dx=target.file-src.file,dy=target.rank-src.rank,ax=Math.abs(dx),ay=Math.abs(dy);
+ if(Math.max(ax,ay)===1)return true;
+ for(const type of kingPowers[color]){
+  if(type==='p'){if(ax===1&&dy===(color==='w'?-1:1))return true;}
+  else if(acquiredMoveAllowed(type,src,target,rows,color))return true;
+ }
+ return false;
+}
+function isCustomCheck(color,fen=game.fen()){
+ const parts=fen.split(' ');parts[1]=color;
+ try{if(new Chess(parts.join(' ')).isCheck())return true;}catch{}
+ const rows=fenBoard(fen),enemyKing=color==='w'?'k':'K';
+ let target=null;
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++)if(rows[r][f]===enemyKing)target={file:f,rank:r};
+ return !!target&&kingAttacksSquare(color==='w'?'b':'w',target,fen);
+}
+function findLegalReply(color,fen=game.fen()){
+ const parts=fen.split(' ');parts[1]=color;
+ let position;try{position=new Chess(parts.join(' '));}catch{return null;}
+ for(const m of position.moves({verbose:true})){
+  const test=new Chess(position.fen());
+  try{test.move({from:m.from,to:m.to,promotion:m.promotion||'q'});if(!isCustomCheck(color,test.fen()))return {from:m.from,to:m.to,promotion:m.promotion||'q'};}catch{}
+ }
+ return null;
+}
+function isVariantMate(color,fen=game.fen()){
+ return isCustomCheck(color,fen)&&!findLegalReply(color,fen);
+}
+
+function render(){board.setPosition(game.fen(),true);if(isVariantMate(game.turn())){status.textContent='Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!');if(engine)engine.postMessage('stop');thinking=false;}else if(game.isGameOver()){status.textContent=game.isCheckmate()?'Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!'):game.isDraw()?'Empate.':'Partida encerrada.'}else if(thinking)status.textContent='Stockfish está pensando...';else status.textContent=(isCustomCheck(game.turn())?'Xeque! ':'')+(game.turn()==='w'?'Sua vez (brancas).':'Turno do Stockfish.');}
 function initEngine(){
  try{
   // O launcher mantém estes dois arquivos ao lado do index.html.
@@ -78,7 +113,13 @@ function initEngine(){
     const uci=line.split(/\s+/)[1];
     thinking=false;
     if(uci&&uci!=='(none)'){
-     const move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});
+     const beforeEngineMove=game.fen();
+     let move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});
+     if(move&&isCustomCheck('b')){
+      game.load(beforeEngineMove);
+      const reply=findLegalReply('b',beforeEngineMove);
+      move=reply?game.move(reply):null;
+     }
      if(move){
       savePowers();
       board.setPosition(game.fen(),true);
