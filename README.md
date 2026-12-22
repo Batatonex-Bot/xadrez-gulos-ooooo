@@ -10,7 +10,7 @@ Abra o site publicado ou sirva os arquivos por um servidor estático local. O pr
 - Validação de lances, turnos, xeque, xeque-mate, empate e regras especiais com `chess.js`.
 - Stockfish 19 Lite Single-threaded como adversário, executado no navegador via Web Worker e WebAssembly.
 - Premove: durante o turno do Stockfish, arraste uma peça branca para preparar o próximo lance. O premove só é executado se continuar legal depois da resposta do motor.
-- Níveis de força configuráveis por profundidade de busca.
+- Nível de habilidade configurável de 0 a 20 (opção UCI Skill Level) e profundidade de busca ajustável.
 - Nova partida, desfazer e inverter o tabuleiro.
 - Animação discreta das peças e suporte a preferência por movimento reduzido.
 
