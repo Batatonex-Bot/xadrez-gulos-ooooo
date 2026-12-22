@@ -74,10 +74,10 @@ function kingAttacksSquare(color,target,fen){
 function isCustomCheck(color,fen=game.fen()){
  const parts=fen.split(' ');parts[1]=color;
  try{if(new Chess(parts.join(' ')).isCheck())return true;}catch{}
- const rows=fenBoard(fen),enemyKing=color==='w'?'k':'K';
+ const rows=fenBoard(fen),ownKing=color==='w'?'K':'k',attacker=color==='w'?'b':'w';
  let target=null;
- for(let r=0;r<8;r++)for(let f=0;f<8;f++)if(rows[r][f]===enemyKing)target={file:f,rank:r};
- return !!target&&kingAttacksSquare(color==='w'?'b':'w',target,fen);
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++)if(rows[r][f]===ownKing)target={file:f,rank:r};
+ return !!target&&kingAttacksSquare(attacker,target,fen);
 }
 function findLegalReply(color,fen=game.fen()){
  const parts=fen.split(' ');parts[1]=color;
