@@ -110,11 +110,12 @@ function customKingCandidates(){
   const target=rows[r][f],to=String.fromCharCode(97+f)+(8-r);
   if(target==='K'||target&&target===target.toUpperCase()&&target!=='K')continue;
   const dx=f-from.file,dy=r-from.rank,adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1;
-  const type=target?target.toLowerCase():null;
+  const ownCapture=!!target&&target===target.toLowerCase()&&target!=='k';
+  const type=ownCapture?target:null;
   const gained=type&&'pnbrq'.includes(type)&&!kingPowers.b.has(type);
   const powered=[...kingPowers.b].some(t=>acquiredMoveAllowed(t,from,{file:f,rank:r},rows,'b'));
-  if(!adjacent&&!powered&&!gained)continue;
-  if(!adjacent&&!powered&&!gained)continue;
+  if(!adjacent&&!powered)continue;
+  if(adjacent&&!ownCapture)continue;
   const next=makeVariantFen(source,to,target);
   if(isCustomCheck('b',next))continue;
   const key=source+to;if(seen.has(key))continue;seen.add(key);
@@ -151,7 +152,7 @@ function initEngine(){
      const v=variantSearch;
      if(v.stage==='base'){
       const baseScore=v.score===null?0:-v.score;
-      v.bestScore=baseScore;v.best=null;v.stage='special';v.index=0;
+      v.bestScore=baseScore;v.best=null;v.baseUci=line.split(/\\s+/)[1];v.stage='special';v.index=0;
       evaluateNextSpecial();return;
      }
      const item=v.specials[v.index];
@@ -194,12 +195,16 @@ function evaluateNextSpecial(){
  const v=variantSearch;
  if(!v)return;
  if(v.index>=v.specials.length){
-  const chosen=v.best;
+  const chosen=v.best,baseUci=v.baseUci;
   variantSearch=null;thinking=false;
   if(chosen){
    savePowers();game.load(chosen.fen);
    if(chosen.gainType)kingPowers.b.add(chosen.gainType);
    moveHistory.push({from:chosen.from,to:chosen.to,variant:true});
+   board.setPosition(game.fen(),true);
+  }else if(baseUci&&baseUci!=='(none)'){
+   savePowers();
+   try{game.move({from:baseUci.slice(0,2),to:baseUci.slice(2,4),promotion:baseUci.length>4?baseUci[4]:'q'});}catch{}
    board.setPosition(game.fen(),true);
   }
   render();return;
