@@ -54,7 +54,67 @@ const powerSnapshots=[];
 function savePowers(){powerSnapshots.push({fen:game.fen(),w:[...kingPowers.w],b:[...kingPowers.b]});}
 function restorePowers(){const p=powerSnapshots.pop();if(p){game.load(p.fen);kingPowers.w=new Set(p.w);kingPowers.b=new Set(p.b);}}
 function render(){board.setPosition(game.fen(),true);if(game.isGameOver()){status.textContent=game.isCheckmate()?'Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!'):game.isDraw()?'Empate.':'Partida encerrada.'}else if(thinking)status.textContent='Stockfish está pensando...';else status.textContent=game.turn()==='w'?'Sua vez (brancas).':'Turno do Stockfish.'}
-function initEngine(){try{const engineScript='https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single.js';const bootstrap=\"self.Module={locateFile:(path)=>'https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/'+path};importScripts('\"+engineScript+\"');\";const workerUrl=URL.createObjectURL(new Blob([bootstrap],{type:'text/javascript'}));engine=new Worker(workerUrl);engine.onmessage=e=>{const line=String(e.data);if(line==='uciok'){engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('isready');return}if(line==='readyok'){engineReady=true;status.textContent='Stockfish pronto. Sua vez!';return}if(line.startsWith('bestmove ')){const uci=line.split(/\s+/)[1];thinking=false;if(uci&&uci!=='(none)'){const move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});if(move){savePowers();board.setPosition(game.fen(),true);if(pendingPremove){const p=pendingPremove;pendingPremove=null;try{savePowers();const pm=playMove(p.from,p.to);if(pm){board.setPosition(game.fen(),true);moveHistory.push('premove');}else powerSnapshots.pop(); }catch{} }}}render();if(game.turn()==='b'&&!game.isGameOver())askEngine();} };engine.onerror=()=>{engineReady=false;status.textContent='Não foi possível carregar o Stockfish. Confira sua conexão e recarregue.'};engine.postMessage('uci')}catch(e){status.textContent='Erro ao iniciar Stockfish.'}}
+function initEngine(){
+ try{
+  const base='https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/';
+  const engineScript=base+'stockfish-19-lite-single.js';
+  const bootstrap=
+   'self.Module={locateFile:function(path){return '+JSON.stringify(base)+'+path;}};'+
+   'importScripts('+JSON.stringify(engineScript)+');';
+  const workerUrl=URL.createObjectURL(new Blob([bootstrap],{type:'text/javascript'}));
+  engine=new Worker(workerUrl);
+  engine.onmessage=e=>{
+   const line=String(e.data);
+   if(line==='uciok'){
+    engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);
+    engine.postMessage('isready');
+    return;
+   }
+   if(line==='readyok'){
+    engineReady=true;
+    status.textContent='Stockfish pronto. Sua vez!';
+    return;
+   }
+   if(line.startsWith('bestmove ')){
+    const uci=line.split(/\\s+/)[1];
+    thinking=false;
+    if(uci&&uci!=='(none)'){
+     const move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});
+     if(move){
+      savePowers();
+      board.setPosition(game.fen(),true);
+      if(pendingPremove){
+       const p=pendingPremove;
+       pendingPremove=null;
+       try{
+        savePowers();
+        const pm=playMove(p.from,p.to);
+        if(pm){board.setPosition(game.fen(),true);moveHistory.push('premove');}
+        else powerSnapshots.pop();
+       }catch(error){console.error('Premove:',error);}
+      }
+     }
+    }
+    render();
+    if(game.turn()==='b'&&!game.isGameOver())askEngine();
+   }
+  };
+  engine.onerror=error=>{
+   console.error('Stockfish Worker:',error);
+   engineReady=false;
+   status.textContent='Falha ao carregar Stockfish. Verifique a conexão e recarregue.';
+  };
+  engine.postMessage('uci');
+  setTimeout(()=>{
+   if(!engineReady&&!thinking){
+    status.textContent='Stockfish ainda não respondeu. Verifique se o CDN está acessível e recarregue.';
+   }
+  },15000);
+ }catch(error){
+  console.error('Erro ao iniciar Stockfish:',error);
+  status.textContent='Erro ao iniciar Stockfish. Abra o Console (F12) para ver detalhes.';
+ }
+}
 function askEngine(){if(!engineReady||thinking||game.isGameOver()||game.turn()!=='b')return;thinking=true;status.textContent='Stockfish está pensando...';engine.postMessage('position fen '+game.fen());engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('go depth '+document.querySelector('#depth').value)}
 function squareToIndex(sq){return {file:sq.charCodeAt(0)-97,rank:8-Number(sq[1])};}
 function fenBoard(fen){return fen.split(' ')[0].split('/').map(row=>{const out=[];for(const c of row){if(/\\d/.test(c))for(let i=0;i<Number(c);i++)out.push(null);else out.push(c);}return out;});}
