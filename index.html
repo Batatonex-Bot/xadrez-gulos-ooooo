@@ -52,7 +52,7 @@ board.pieceTheme=(piece)=>{
  if(piece==='bK')return blackKing;
  return undefined;
 };
-let engine=null,engineReady=false,thinking=false,pendingPremove=null,moveHistory=[];
+let engine=null,engineReady=false,thinking=false,pendingPremove=null,moveHistory=[],variantSearch=null;
 const kingPowers={w:new Set(),b:new Set()};
 const powerSnapshots=[];
 function savePowers(){powerSnapshots.push({fen:game.fen(),w:[...kingPowers.w],b:[...kingPowers.b]});}
@@ -93,6 +93,44 @@ function isVariantMate(color,fen=game.fen()){
 }
 
 function render(){board.setPosition(game.fen(),true);if(isVariantMate(game.turn())){status.textContent='Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!');if(engine)engine.postMessage('stop');thinking=false;}else if(game.isGameOver()){status.textContent=game.isCheckmate()?'Xeque-mate! '+(game.turn()==='w'?'Stockfish venceu.':'Você venceu!'):game.isDraw()?'Empate.':'Partida encerrada.'}else if(thinking)status.textContent='Stockfish está pensando...';else status.textContent=(isCustomCheck(game.turn())?'Xeque! ':'')+(game.turn()==='w'?'Sua vez (brancas).':'Turno do Stockfish.');}
+
+function makeVariantFen(from,to,target){
+ const before=game.fen(),rows=fenBoard(before),src=squareToIndex(from),dst=squareToIndex(to);
+ rows[src.rank][src.file]=null;rows[dst.rank][dst.file]='k';
+ const p=before.split(' ');p[0]=encodeBoard(rows);p[1]='w';p[2]='-';p[3]='-';p[4]='0';p[5]=String(Number(p[5])+1);
+ return p.join(' ');
+}
+function customKingCandidates(){
+ const fen=game.fen(),rows=fenBoard(fen);let from=null;
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++)if(rows[r][f]==='k')from={file:f,rank:r};
+ if(!from)return [];
+ const source=String.fromCharCode(97+from.file)+(8-from.rank),out=[],seen=new Set();
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+  if(r===from.rank&&f===from.file)continue;
+  const target=rows[r][f],to=String.fromCharCode(97+f)+(8-r);
+  if(target==='K'||target&&target===target.toUpperCase()&&target!=='K')continue;
+  const dx=f-from.file,dy=r-from.rank,adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1;
+  const type=target?target.toLowerCase():null;
+  const gained=type&&'pnbrq'.includes(type)&&!kingPowers.b.has(type);
+  const powered=[...kingPowers.b].some(t=>acquiredMoveAllowed(t,from,{file:f,rank:r},rows,'b'));
+  if(!adjacent&&!powered&&!gained)continue;
+  if(!adjacent&&!powered&&!gained)continue;
+  const next=makeVariantFen(source,to,target);
+  if(isCustomCheck('b',next))continue;
+  const key=source+to;if(seen.has(key))continue;seen.add(key);
+  const value=type?({p:100,n:300,b:300,r:500,q:900}[type]||0):0;
+  const abilityBonus=gained?Math.round(value*.88):0;
+  out.push({from:source,to,fen:next,gainType:gained?type:null,bonus:abilityBonus,custom:true});
+ }
+ return out;
+}
+function scoreFromInfo(line){
+ const m=line.match(/score (cp|mate) (-?\\d+)/);
+ if(!m)return null;
+ const n=Number(m[2]);
+ return m[1]==='mate'?(n>0?100000-n:-100000-n):n;
+}
+
 function initEngine(){
  try{
   // O launcher mantém estes dois arquivos ao lado do index.html.
@@ -101,42 +139,38 @@ function initEngine(){
    const line=String(e.data);
    if(line==='uciok'){
     engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);
-    engine.postMessage('isready');
-    return;
+    engine.postMessage('isready');return;
    }
-   if(line==='readyok'){
-    engineReady=true;
-    status.textContent='Stockfish pronto. Sua vez!';
+   if(line==='readyok'){engineReady=true;status.textContent='Stockfish pronto. Sua vez!';return;}
+   if(line.startsWith('info ')){
+    if(variantSearch){const score=scoreFromInfo(line);if(score!==null)variantSearch.score=score;}
     return;
    }
    if(line.startsWith('bestmove ')){
-    const uci=line.split(/\s+/)[1];
-    thinking=false;
+    if(variantSearch){
+     const v=variantSearch;
+     if(v.stage==='base'){
+      const baseScore=v.score===null?0:-v.score;
+      v.bestScore=baseScore;v.best=null;v.stage='special';v.index=0;
+      evaluateNextSpecial();return;
+     }
+     const item=v.specials[v.index];
+     if(item&&v.score!==null){
+      const adjusted=v.score-item.bonus;
+      if(adjusted<v.bestScore){v.bestScore=adjusted;v.best=item;}
+     }
+     v.index++;evaluateNextSpecial();return;
+    }
+    const uci=line.split(/\\s+/)[1];thinking=false;
     if(uci&&uci!=='(none)'){
-     const beforeEngineMove=game.fen();
+     const before=game.fen();
      let move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});
      if(move&&isCustomCheck('b')){
-      game.load(beforeEngineMove);
-      const reply=findLegalReply('b',beforeEngineMove);
-      move=reply?game.move(reply):null;
+      game.load(before);const reply=findLegalReply('b',before);move=reply?game.move(reply):null;
      }
-     if(move){
-      savePowers();
-      board.setPosition(game.fen(),true);
-      if(pendingPremove){
-       const p=pendingPremove;
-       pendingPremove=null;
-       try{
-        savePowers();
-        const pm=playMove(p.from,p.to);
-        if(pm){board.setPosition(game.fen(),true);moveHistory.push('premove');}
-        else powerSnapshots.pop();
-       }catch(error){console.error('Premove:',error);}
-      }
-     }
+     if(move){savePowers();board.setPosition(game.fen(),true);}
     }
-    render();
-    if(game.turn()==='b'&&!game.isGameOver())askEngine();
+    render();if(game.turn()==='b'&&!game.isGameOver())askEngine();
    }
   };
   engine.onerror=error=>{
@@ -155,7 +189,44 @@ function initEngine(){
   status.textContent='Erro ao iniciar Stockfish. Confira os arquivos locais e abra o Console (F12).';
  }
 }
-function askEngine(){if(!engineReady||thinking||game.isGameOver()||game.turn()!=='b')return;thinking=true;status.textContent='Stockfish está pensando...';engine.postMessage('position fen '+game.fen());engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('go depth '+document.querySelector('#depth').value)}
+
+function evaluateNextSpecial(){
+ const v=variantSearch;
+ if(!v)return;
+ if(v.index>=v.specials.length){
+  const chosen=v.best;
+  variantSearch=null;thinking=false;
+  if(chosen){
+   savePowers();game.load(chosen.fen);
+   if(chosen.gainType)kingPowers.b.add(chosen.gainType);
+   moveHistory.push({from:chosen.from,to:chosen.to,variant:true});
+   board.setPosition(game.fen(),true);
+  }
+  render();return;
+ }
+ v.score=null;
+ const candidate=v.specials[v.index];
+ engine.postMessage('position fen '+candidate.fen);
+ const evalDepth=Math.min(6,Math.max(3,Number(document.querySelector('#depth').value)-3));
+ engine.postMessage('go depth '+evalDepth);
+}
+
+function askEngine(){
+ if(!engineReady||thinking||game.isGameOver()||game.turn()!=='b')return;
+ const specials=customKingCandidates();
+ if(!specials.length){
+  thinking=true;status.textContent='Stockfish está pensando...';
+  engine.postMessage('position fen '+game.fen());
+  engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);
+  engine.postMessage('go depth '+document.querySelector('#depth').value);
+  return;
+ }
+ thinking=true;status.textContent='Stockfish está avaliando os poderes do rei...';
+ variantSearch={stage:'base',specials,index:0,best:null,bestScore:Infinity,score:null,baseFen:game.fen()};
+ engine.postMessage('position fen '+game.fen());
+ engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);
+ engine.postMessage('go depth '+document.querySelector('#depth').value);
+}
 function squareToIndex(sq){return {file:sq.charCodeAt(0)-97,rank:8-Number(sq[1])};}
 function fenBoard(fen){return fen.split(' ')[0].split('/').map(row=>{const out=[];for(const c of row){if(/\d/.test(c))for(let i=0;i<Number(c);i++)out.push(null);else out.push(c);}return out;});}
 function encodeBoard(rows){return rows.map(row=>{let out='',empty=0;for(const p of row){if(!p)empty++;else{if(empty){out+=empty;empty=0;}out+=p;}}if(empty)out+=empty;return out;}).join('/');}
