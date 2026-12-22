@@ -116,7 +116,7 @@ function initEngine(){
 }
 function askEngine(){if(!engineReady||thinking||game.isGameOver()||game.turn()!=='b')return;thinking=true;status.textContent='Stockfish está pensando...';engine.postMessage('position fen '+game.fen());engine.postMessage('setoption name Skill Level value '+document.querySelector('#skill').value);engine.postMessage('go depth '+document.querySelector('#depth').value)}
 function squareToIndex(sq){return {file:sq.charCodeAt(0)-97,rank:8-Number(sq[1])};}
-function fenBoard(fen){return fen.split(' ')[0].split('/').map(row=>{const out=[];for(const c of row){if(/\\d/.test(c))for(let i=0;i<Number(c);i++)out.push(null);else out.push(c);}return out;});}
+function fenBoard(fen){return fen.split(' ')[0].split('/').map(row=>{const out=[];for(const c of row){if(/\d/.test(c))for(let i=0;i<Number(c);i++)out.push(null);else out.push(c);}return out;});}
 function encodeBoard(rows){return rows.map(row=>{let out='',empty=0;for(const p of row){if(!p)empty++;else{if(empty){out+=empty;empty=0;}out+=p;}}if(empty)out+=empty;return out;}).join('/');}
 function clearPath(rows,from,to,df,dr){let f=from.file+df,r=from.rank+dr;while(f!==to.file||r!==to.rank){if(rows[r][f])return false;f+=df;r+=dr;}return true;}
 function acquiredMoveAllowed(type,from,to,rows,color){
