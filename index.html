@@ -108,22 +108,27 @@ function customKingCandidates(){
  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
   if(r===from.rank&&f===from.file)continue;
   const target=rows[r][f],to=String.fromCharCode(97+f)+(8-r);
-  if(target==='K'||target&&target===target.toUpperCase()&&target!=='K')continue;
-  const dx=f-from.file,dy=r-from.rank,adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1;
   const ownCapture=!!target&&target===target.toLowerCase()&&target!=='k';
-  const type=ownCapture?target:null;
-  const gained=type&&'pnbrq'.includes(type)&&!kingPowers.b.has(type);
+  if(!ownCapture)continue;
+  const dx=f-from.file,dy=r-from.rank,adjacent=Math.max(Math.abs(dx),Math.abs(dy))===1;
   const powered=[...kingPowers.b].some(t=>acquiredMoveAllowed(t,from,{file:f,rank:r},rows,'b'));
   if(!adjacent&&!powered)continue;
-  if(adjacent&&!ownCapture)continue;
   const next=makeVariantFen(source,to,target);
   if(isCustomCheck('b',next))continue;
+  const type=target.toLowerCase(),gained='pnbrq'.includes(type)&&!kingPowers.b.has(type);
   const key=source+to;if(seen.has(key))continue;seen.add(key);
-  const value=type?({p:100,n:300,b:300,r:500,q:900}[type]||0):0;
-  const abilityBonus=gained?Math.round(value*.88):0;
-  out.push({from:source,to,fen:next,gainType:gained?type:null,bonus:abilityBonus,custom:true});
+  const value={p:100,n:300,b:300,r:500,q:900}[type]||0;
+  out.push({from:source,to,fen:next,gainType:gained?type:null,bonus:gained?Math.round(value*.9):0,custom:true});
  }
  return out;
+}
+function standardMoveIsSafe(uci){
+ if(!uci||uci==='(none)')return false;
+ try{
+  const test=new Chess(game.fen());
+  test.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});
+  return !isCustomCheck('b',test.fen());
+ }catch{return false;}
 }
 function scoreFromInfo(line){
  const m=line.match(/score (cp|mate) (-?\\d+)/);
@@ -151,8 +156,10 @@ function initEngine(){
     if(variantSearch){
      const v=variantSearch;
      if(v.stage==='base'){
+      const baseUci=line.split(/\\s+/)[1];
+      const baseSafe=standardMoveIsSafe(baseUci);
       const baseScore=v.score===null?0:-v.score;
-      v.bestScore=baseScore;v.best=null;v.baseUci=line.split(/\\s+/)[1];v.stage='special';v.index=0;
+      v.bestScore=baseSafe?baseScore:Infinity;v.best=null;v.baseUci=baseUci;v.baseSafe=baseSafe;v.stage='special';v.index=0;
       evaluateNextSpecial();return;
      }
      const item=v.specials[v.index];
@@ -244,7 +251,7 @@ function acquiredMoveAllowed(type,from,to,rows,color){
  if(type==='b')return ax===ay&&ax>0&&clearPath(rows,from,to,Math.sign(dx),Math.sign(dy));
  if(type==='r')return ((dx===0&&ay>0)||(dy===0&&ax>0))&&clearPath(rows,from,to,Math.sign(dx),Math.sign(dy));
  if(type==='q')return (ax===ay&&ax>0||dx===0&&ay>0||dy===0&&ax>0)&&clearPath(rows,from,to,Math.sign(dx),Math.sign(dy));
- if(type==='p')return dx===0&&dy===(color==='w'?-1:1)&&!rows[to.rank][to.file];
+ if(type==='p')return (dx===0&&dy===(color==='w'?-1:1)&&!rows[to.rank][to.file])||(ax===1&&dy===(color==='w'?-1:1)&&!!rows[to.rank][to.file]);
  return false;
 }
 function specialKingMove(from,to,moving,target,before){
