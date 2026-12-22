@@ -204,7 +204,9 @@ function evaluateNextSpecial(){
    board.setPosition(game.fen(),true);
   }else if(baseUci&&baseUci!=='(none)'){
    savePowers();
-   try{game.move({from:baseUci.slice(0,2),to:baseUci.slice(2,4),promotion:baseUci.length>4?baseUci[4]:'q'});}catch{}
+   const beforeBase=game.fen();let baseMove=null;
+   try{baseMove=game.move({from:baseUci.slice(0,2),to:baseUci.slice(2,4),promotion:baseUci.length>4?baseUci[4]:'q'});}catch{}
+   if(baseMove&&isCustomCheck('b')){game.load(beforeBase);const safe=findLegalReply('b',beforeBase);if(safe)game.move(safe);}
    board.setPosition(game.fen(),true);
   }
   render();return;
