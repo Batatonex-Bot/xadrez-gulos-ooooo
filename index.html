@@ -6,10 +6,10 @@
 <script type="module" src="https://unpkg.com/chessboard-element?module"></script>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b1120;color:#e5e7eb}*{box-sizing:border-box}
-body{min-height:100vh;margin:0;display:grid;place-items:center;padding:20px}
-main{width:min(100%,680px);display:grid;gap:16px}header{text-align:center}h1{margin:0 0 5px;font-size:clamp(1.5rem,4vw,2rem)}p{margin:0;color:#9ca3af}
-.panel{background:#111827;border:1px solid #273449;border-radius:14px;padding:14px;display:grid;gap:12px}
-.board-wrap{width:min(100%,560px);margin:auto;padding:8px}
+body{min-height:100vh;margin:0;display:grid;place-items:center;padding:24px}
+main{width:min(100%,620px);display:grid;gap:18px}header{text-align:center}h1{margin:0 0 5px;font-size:clamp(1.5rem,4vw,2rem)}p{margin:0;color:#9ca3af}
+.panel{background:transparent;border:0;border-radius:0;padding:0;display:grid;gap:12px}
+.board-wrap{width:min(100%,560px);margin:auto;overflow:visible;padding:10px}
 chess-board{display:block;width:100%;--light-color:#eeeed2;--dark-color:#769656;--highlight-color:#f6f669}
 chess-board::part(piece){animation:float 4.2s ease-in-out infinite;transform-origin:center bottom}
 @keyframes float{0%,100%{translate:0 0}50%{translate:0 -1.8px}}
@@ -75,7 +75,7 @@ function initEngine(){
     return;
    }
    if(line.startsWith('bestmove ')){
-    const uci=line.split(/\\s+/)[1];
+    const uci=line.split(/\s+/)[1];
     thinking=false;
     if(uci&&uci!=='(none)'){
      const move=game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci.length>4?uci[4]:'q'});
