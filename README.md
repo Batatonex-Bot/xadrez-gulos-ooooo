@@ -8,6 +8,7 @@ Abra o site publicado ou sirva os arquivos por um servidor estático local. O pr
 ## Recursos
 - Tabuleiro visual com peças arrastáveis.
 - Validação de lances, turnos, xeque, xeque-mate, empate e regras especiais com `chess.js`.
+- Variante canibal: somente o rei pode capturar peças da própria cor. O lance continua proibido se deixar o próprio rei em xeque; capturar o rei aliado também não é permitido.
 - Stockfish 19 Lite Single-threaded como adversário, executado no navegador via Web Worker e WebAssembly.
 - Premove: durante o turno do Stockfish, arraste uma peça branca para preparar o próximo lance. O premove só é executado se continuar legal depois da resposta do motor.
 - Nível de habilidade configurável de 0 a 20 (opção UCI Skill Level) e profundidade de busca ajustável.
